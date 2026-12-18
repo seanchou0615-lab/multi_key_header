@@ -4,7 +4,7 @@ cat << 'EOF' > /Volumes/1tb/Sean/index.html
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shepherd-4D — 授權申請、查詢與鑰匙圈中心</title>
+  <title>Shepherd-4D — 授權申請、查詢與帳號狀態</title>
   <style>
     :root {
       --bg: #EAE5D9;
@@ -59,8 +59,7 @@ cat << 'EOF' > /Volumes/1tb/Sean/index.html
     table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
     th { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; }
     td { padding: 12px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-    .fp { font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
-    .badge { border: 1px solid var(--accent); color: var(--accent); padding: 2px 6px; font-size: 10px; }
+    .badge { border: 1px solid var(--accent); color: var(--accent); padding: 2px 8px; font-size: 10px; font-weight: 700; }
     footer { padding: 16px 24px; border-top: 1px solid var(--line-strong); background: var(--surface); font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
     @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
   </style>
@@ -68,6 +67,230 @@ cat << 'EOF' > /Volumes/1tb/Sean/index.html
 <body>
   <div class="container">
     <header>
+      <div class="brand">SHEPHERD-4D / KEYRING REVIEW PORTAL</div>
+      <div class="actions">
+        <button class="btn" onclick="toggleTheme()" id="themeBtn">DARK MODE</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" onclick="switchTab('apply', this)">1. 申請站 (Apply)</button>
+      <button class="tab" onclick="switchTab('lookup', this)">2. 查詢站 (Lookup)</button>
+      <button class="tab" onclick="switchTab('keyring', this)">3. 授權名單 (Status)</button>
+    </nav>
+
+    <section class="hero">
+      <div>
+        <h1>Chronicle 2.0 授權與審查中心</h1>
+        <p class="lead">支援 IPv6 開放地區驗證申請、依名字與 Email 查詢授權狀態，授權名單僅公開顯示帳號名稱與啟用狀態（不顯示任何金鑰資訊）。</p>
+      </div>
+      <div class="stats">
+        <div><span>ENCRYPTION</span><strong id="encMode">LOADING...</strong></div>
+        <div><span>AUTHORIZED ACCOUNTS</span><strong id="keyCount">—</strong></div>
+        <div><span>SYNC STATUS</span><strong id="syncStatus">SYNCING</strong></div>
+      </div>
+    </section>
+
+    <section id="tab-apply" class="panel active">
+      <div class="card">
+        <h3 style="margin-top:0;">提交授權申請（IPv6 開放地區驗證）</h3>
+        <div class="net-box" id="ipStatusBox">正在偵測你的 IPv6 位址與所在地區...</div>
+        <button class="btn" style="margin-bottom:16px;" onclick="checkIPv6Region()">重新偵測 IPv6 與地區</button>
+
+        <label for="applyName">名字 (Name)</label>
+        <input id="applyName" type="text" placeholder="例如：Sean Chou" />
+
+        <label for="applyEmail">Email</label>
+        <input id="applyEmail" type="email" placeholder="例如：you@example.com" />
+
+        <label for="applyPubKey">RSA-4096 公鑰 (選填，.pem 內容)</label>
+        <textarea id="applyPubKey" rows="4" placeholder="-----BEGIN PUBLIC KEY----- ..."></textarea>
+
+        <button class="btn btn-primary" id="applySubmitBtn" onclick="submitApplication()" disabled>送出申請（需通過開放地區驗證）</button>
+      </div>
+    </section>
+
+    <section id="tab-lookup" class="panel">
+      <div class="card">
+        <h3 style="margin-top:0;">查詢授權狀態</h3>
+        <label for="lookupName">名字 (Name)</label>
+        <input id="lookupName" type="text" placeholder="輸入申請時填寫的名字或帳號" />
+
+        <label for="lookupEmail">Email</label>
+        <input id="lookupEmail" type="email" placeholder="輸入申請時填寫的 Email" />
+
+        <button class="btn btn-primary" onclick="runLookup()">查詢授權</button>
+        <div class="net-box" id="lookupResult" style="margin-top:16px; display:none;"></div>
+      </div>
+    </section>
+
+    <section id="tab-keyring" class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <span style="font-family:var(--mono); font-size:12px;">AUTHORIZED ACCOUNT STATUS</span>
+        <button class="btn" onclick="loadKeyring()">REFRESH</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:80px;">#</th><th>ACCOUNT</th><th style="width:140px;">STATUS</th></tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="3">正在載入帳號狀態 ...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <span>seanchou0615-lab/multi_key_header</span>
+      <span>SHEPHERD-4D PORTAL</span>
+    </footer>
+  </div>
+
+  <script>
+    const REPO = "seanchou0615-lab/multi_key_header";
+    const ALLOWED_COUNTRIES = ["TW", "JP", "KR", "US", "GB", "DE", "FR", "ES", "MX", "HK", "SG", "CA", "AU"];
+    let keyringCache = [];
+    let currentNetInfo = { ipv6: "", country: "", countryName: "", allowed: false };
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("tab-" + id).classList.add("active");
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.getAttribute("data-theme") === "dark";
+      if (isDark) {
+        root.removeAttribute("data-theme");
+        document.getElementById("themeBtn").textContent = "DARK MODE";
+      } else {
+        root.setAttribute("data-theme", "dark");
+        document.getElementById("themeBtn").textContent = "LIGHT MODE";
+      }
+    }
+
+    async function checkIPv6Region() {
+      const box = document.getElementById("ipStatusBox");
+      const btn = document.getElementById("applySubmitBtn");
+      box.innerHTML = "正在偵測 IPv6 位址與所在地區...";
+      btn.disabled = true;
+
+      try {
+        const ipRes = await fetch("https://api6.ipify.org?format=json");
+        const ipData = await ipRes.json();
+        const ipv6 = ipData.ip || "";
+
+        const geoRes = await fetch(`https://ipapi.co/${ipv6}/json/`);
+        const geo = await geoRes.json();
+        const cc = (geo.country_code || "").toUpperCase();
+        const cn = geo.country_name || cc || "Unknown";
+        const allowed = ALLOWED_COUNTRIES.includes(cc);
+
+        currentNetInfo = { ipv6, country: cc, countryName: cn, allowed };
+
+        if (allowed) {
+          box.innerHTML = `<span class="ok">✅ 開放地區驗證通過</span><br>IPv6：<code>${ipv6}</code><br>地區：${cn} (${cc})`;
+          btn.disabled = false;
+        } else {
+          box.innerHTML = `<span class="err">⛔ 此地區目前未開放申請</span><br>IPv6：<code>${ipv6}</code><br>偵測地區：${cn} (${cc})`;
+          btn.disabled = true;
+        }
+      } catch (e) {
+        box.innerHTML = `<span class="err">⚠️ 無法取得 IPv6 位址</span>（請確認你的網路已啟用 IPv6，且未阻擋偵測 API）。`;
+        btn.disabled = true;
+      }
+    }
+
+    function submitApplication() {
+      const name = document.getElementById("applyName").value.trim();
+      const email = document.getElementById("applyEmail").value.trim();
+      const pub = document.getElementById("applyPubKey").value.trim() || "（尚未附上公鑰，審查後補交）";
+      if (!name || !email) {
+        alert("請填寫名字與 Email！");
+        return;
+      }
+      if (!currentNetInfo.allowed) {
+        alert("目前地區尚未通過開放地區驗證。");
+        return;
+      }
+      const title = encodeURIComponent(`[Key Request] ${name}`);
+      const body = encodeURIComponent(
+        `名字 (Name): ${name}\n` +
+        `Email: ${email}\n` +
+        `IPv6: ${currentNetInfo.ipv6}\n` +
+        `地區: ${currentNetInfo.countryName} (${currentNetInfo.country})\n\n` +
+        `公鑰 (.pem):\n\`\`\`\n${pub}\n\`\`\``
+      );
+      window.open(`https://github.com/${REPO}/issues/new?title=${title}&body=${body}`, "_blank");
+    }
+
+    function runLookup() {
+      const name = document.getElementById("lookupName").value.trim().toLowerCase();
+      const email = document.getElementById("lookupEmail").value.trim().toLowerCase();
+      const resBox = document.getElementById("lookupResult");
+      resBox.style.display = "block";
+
+      if (!name && !email) {
+        resBox.innerHTML = `<span class="err">請至少輸入名字或 Email。</span>`;
+        return;
+      }
+
+      const hit = keyringCache.find(r => {
+        const lbl = (r.label || "").toLowerCase();
+        const mail = (r.email || "").toLowerCase();
+        const nm = (r.name || "").toLowerCase();
+        const nameMatch = !name || lbl === name || nm === name;
+        const emailMatch = !email || mail === email;
+        return nameMatch && emailMatch;
+      });
+
+      if (hit) {
+        resBox.innerHTML = `<span class="ok">✅ 已找到授權帳號</span><br>帳號：<strong>${hit.label || "—"}</strong><br>狀態：<strong>ACTIVE</strong>`;
+      } else {
+        resBox.innerHTML = `<span class="err">查無相符的已授權帳號。</span><br>若剛送出申請，請等待管理員審查完成。`;
+      }
+    }
+
+    async function loadKeyring() {
+      const tbody = document.getElementById("tbody");
+      const status = document.getElementById("syncStatus");
+      status.textContent = "SYNCING";
+      try {
+        const res = await fetch("./multi_key_header.json?t=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        keyringCache = data.recipients || [];
+        document.getElementById("encMode").textContent = (data.encryption_mode || "RSA4096+AES256").replace("MULTI_RECIPIENT_", "");
+        document.getElementById("keyCount").textContent = keyringCache.length;
+        status.textContent = "ONLINE";
+        if (keyringCache.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="3">目前尚無已授權帳號。</td></tr>';
+          return;
+        }
+        tbody.innerHTML = keyringCache.map((r, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td><strong>${r.label || "unnamed"}</strong></td>
+            <td><span class="badge">ACTIVE</span></td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        status.textContent = "ERROR";
+        tbody.innerHTML = `<tr><td colspan="3">讀取失敗：${e.message}</td></tr>`;
+      }
+    }
+
+    loadKeyring();
+    checkIPv6Region();
+  </script>
+</body>
+</html>
+EOF
+ls -lh /Volumes/1tb/Sean/index.html
+ㄇ    <header>
       <div class="brand">SHEPHERD-4D / KEYRING REVIEW PORTAL</div>
       <div class="actions">
         <button class="btn" onclick="toggleTheme()" id="themeBtn">DARK MODE</button>
