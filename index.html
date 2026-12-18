@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shepherd-4D — 授權鑰匙圈與審查中心</title>
+  <style>
+    :root {
+      --bg: #EAE5D9;
+      --surface: #F4F6F0;
+      --ink: #181A17;
+      --muted: #4E524A;
+      --accent: #3A5A40;
+      --line: rgba(24, 26, 23, 0.18);
+      --line-strong: #181A17;
+      --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      --sans: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    }
+    [data-theme="dark"] {
+      --bg: #0B130F;
+      --surface: #14241C;
+      --ink: #F0F6EE;
+      --muted: #9EB5A8;
+      --accent: #3FB984;
+      --line: rgba(158, 240, 197, 0.16);
+      --line-strong: #3FB984;
+    }
+    * { box-sizing: border-box; border-radius: 0 !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.55; }
+    .container { max-width: 1040px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); min-height: 100vh; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--line-strong); }
+    .brand { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; }
+    .actions { display: flex; gap: 10px; align-items: center; }
+    .btn { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+    .btn-primary { background: var(--accent); color: #0B130F; border-color: var(--accent); }
+    .hero { padding: 36px 24px; border-bottom: 1px solid var(--line-strong); display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+    h1 { margin: 0 0 10px 0; font-size: 32px; letter-spacing: -0.02em; }
+    .lead { margin: 0; color: var(--muted); font-size: 14px; }
+    .stats { background: var(--surface); border: 1px solid var(--line); padding: 16px; font-family: var(--mono); font-size: 12px; }
+    .stats div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .stats div:last-child { border-bottom: none; }
+    .bar { padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .table-wrap { padding: 0 24px 32px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+    th { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; }
+    td { padding: 12px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    .fp { font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
+    .badge { border: 1px solid var(--accent); color: var(--accent); padding: 2px 6px; font-size: 10px; }
+    footer { padding: 16px 24px; border-top: 1px solid var(--line-strong); background: var(--surface); font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+    @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">SHEPHERD-4D / KEYRING REVIEW PORTAL</div>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/seanchou0615-lab/multi_key_header/issues/new?title=%5BKey%20Request%5D%20%E7%94%B3%E8%AB%8B%E6%8E%88%E6%AC%8A&body=%E7%94%B3%E8%AB%8B%E4%BA%BA%E5%90%8D%E7%A8%B1%3A%20%0A%E7%94%A8%E9%80%94%E8%AA%AA%E6%98%8E%3A%20%0A%E5%85%AC%E9%91%B0%20(.pem)%3A%0A%60%60%60%0A%E8%AB%8B%E8%B2%BC%E4%B8%8A%E4%BD%A0%E7%9A%84%20RSA-4096%20%E5%85%AC%E9%91%B0%0A%60%60%60" target="_blank">申請授權 (GitHub Issue)</a>
+        <button class="btn" onclick="toggleTheme()" id="themeBtn">DARK MODE</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <h1>Chronicle 2.0 授權鑰匙圈</h1>
+        <p class="lead">本頁面即時讀取同倉庫之 <code>multi_key_header.json</code>，僅公開顯示授權標籤與 SHA-256 鑰匙指紋（不含私鑰）。本地端 <code>sheep-loader</code> 啟動時將自動同步此清單。</p>
+      </div>
+      <div class="stats">
+        <div><span>ENCRYPTION</span><strong id="encMode">LOADING...</strong></div>
+        <div><span>AUTHORIZED KEYS</span><strong id="keyCount">—</strong></div>
+        <div><span>SYNC STATUS</span><strong id="syncStatus">SYNCING</strong></div>
+      </div>
+    </section>
+
+    <div class="bar">
+      <span>AUTHORIZED RECIPIENTS (MULTI-KEY)</span>
+      <button class="btn" onclick="loadKeyring()">REFRESH</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>LABEL</th><th>KEY FINGERPRINT</th><th>STATUS</th><th>ACTION</th></tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="5">正在載入 multi_key_header.json ...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer>
+      <span>seanchou0615-lab/multi_key_header</span>
+      <span><a href="./multi_key_header.json" target="_blank" style="color:var(--accent);">VIEW RAW JSON</a></span>
+    </footer>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.getAttribute("data-theme") === "dark";
+      if (isDark) {
+        root.removeAttribute("data-theme");
+        document.getElementById("themeBtn").textContent = "DARK MODE";
+      } else {
+        root.setAttribute("data-theme", "dark");
+        document.getElementById("themeBtn").textContent = "LIGHT MODE";
+      }
+    }
+
+    function copyText(txt, btn) {
+      navigator.clipboard.writeText(txt);
+      const old = btn.textContent;
+      btn.textContent = "COPIED";
+      setTimeout(() => btn.textContent = old, 1200);
+    }
+
+    async function loadKeyring() {
+      const tbody = document.getElementById("tbody");
+      const status = document.getElementById("syncStatus");
+      status.textContent = "SYNCING";
+      try {
+        const res = await fetch("./multi_key_header.json?t=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const list = data.recipients || [];
+        document.getElementById("encMode").textContent = (data.encryption_mode || "RSA4096+AES256").replace("MULTI_RECIPIENT_", "");
+        document.getElementById("keyCount").textContent = list.length;
+        status.textContent = "ONLINE";
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5">目前尚無授權鑰匙。</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map((r, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td><strong>${r.label || "unnamed"}</strong></td>
+            <td class="fp">${r.key_fingerprint || "—"}</td>
+            <td><span class="badge">ACTIVE</span></td>
+            <td><button class="btn" onclick="copyText('${r.key_fingerprint || ""}', this)">COPY FP</button></td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        status.textContent = "ERROR";
+        tbody.innerHTML = `<tr><td colspan="5">讀取失敗：${e.message}（請確認同目錄已上傳 multi_key_header.json）</td></tr>`;
+      }
+    }
+    loadKeyring();
+  </script>
+</body>
+</html>
